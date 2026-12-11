@@ -1,7 +1,10 @@
 // Requires a signed-in agy CLI and the existing private push.json from rog/install.ts.
+// Pass a version-independent agy path such as /usr/bin/agy.
+import { installedDeno } from "./deno-path.ts";
 const home = Deno.env.get("HOME")!;
 const cli = Deno.args[0] ?? "agy";
 if (!/^[a-zA-Z0-9_./-]+$/.test(cli)) throw new Error("Invalid CLI path");
+const deno = installedDeno();
 const config = `${home}/.config/archea-usage/push.json`;
 const target = new URL(JSON.parse(await Deno.readTextFile(config)).url);
 const api = `${target.hostname}:${
@@ -31,8 +34,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-Environment=PATH=${Deno.env.get("PATH")}
-ExecStart=${Deno.execPath()} run --no-config --allow-env=HOME --allow-read=${config} --allow-run=${cli} --allow-net=${api} ${dest}/rog/antigravity-push.ts ${config} ${cli}
+Environment=PATH=${home}/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=${deno} run --no-config --allow-env=HOME --allow-read=${config} --allow-run=${cli} --allow-net=${api} ${dest}/rog/antigravity-push.ts ${config} ${cli}
 TimeoutStartSec=75
 NoNewPrivileges=true
 PrivateTmp=true

@@ -1,4 +1,5 @@
 import {
+  cliArgs,
   parseAntigravity,
   publishAntigravity,
   readAntigravity,
@@ -88,6 +89,17 @@ Deno.test("Antigravity CLI failures never expose stdout or stderr or invent a qu
     const result = await readAntigravity("agy", run);
     assert("error" in result && !JSON.stringify(result).includes("secret"));
   }
+});
+Deno.test("Antigravity reads quota through the usage subcommand, never print mode", () => {
+  assert(JSON.stringify(cliArgs) === JSON.stringify(["usage", "--json"]));
+  const args: readonly string[] = cliArgs;
+  assert(!args.some((arg) => arg === "-p" || arg.startsWith("/")));
+});
+Deno.test("A missing Antigravity CLI binary is an unavailable provider, not a missing login", async () => {
+  const result = await readAntigravity("/missing/agy", async () => {
+    throw new Deno.errors.NotFound("no such file");
+  });
+  assert("error" in result && result.error === "provider_unavailable");
 });
 Deno.test("Antigravity push reaches clients; last good quota survives collector failure and offline", async () => {
   let now = 1_800_000_000_000;

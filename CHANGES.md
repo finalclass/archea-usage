@@ -1,3 +1,9 @@
+# Niewydane
+
+- Pomiar Antigravity używa polecenia `agy usage --json` zamiast trybu promptu `agy -p /usage`, więc zapytanie o limit nigdy nie trafi do modelu.
+- Brak programu `agy` jest zgłaszany jako niedostępny dostawca, a nie brak klucza.
+- Instalatory na ROG-u zapisują w jednostkach systemd ścieżkę Deno niezależną od wersji (link `latest` z mise), a kolektor Antigravity dostaje stały `PATH`. Aktualizacja Deno albo Antigravity CLI nie zatrzymuje już pomiarów.
+
 # 1.4.1
 
 - Antigravity pokazuje zużycie limitu Gemini, tak samo jak Claude, Codex i Grok. Nieruszona pula to 0%, wyczerpana to 100%.

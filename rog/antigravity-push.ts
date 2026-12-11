@@ -1,4 +1,4 @@
-// Uses the signed-in CLI's quota command. No model turn or credential copying.
+// Uses the signed-in CLI's quota subcommand. No model turn or credential copying.
 import { utcReset, type Window } from "../src/providers.ts";
 
 type Reading = { windows: Window[] } | { error: string };
@@ -43,9 +43,13 @@ export function parseAntigravity(data: any): Window[] {
   return windows;
 }
 
+// A dedicated subcommand, never print mode: an unknown slash command in print
+// mode would be sent to the model as a prompt.
+export const cliArgs = ["usage", "--json"] as const;
+
 async function runCli(cli: string): Promise<Result> {
   const child = new Deno.Command(cli, {
-    args: ["-p", "/usage", "--output-format", "json"],
+    args: [...cliArgs],
     stdin: "null",
     stdout: "piped",
     stderr: "null",
@@ -73,12 +77,9 @@ export async function readAntigravity(
   let result: Result;
   try {
     result = await run(cli);
-  } catch (error) {
-    return {
-      error: error instanceof Deno.errors.NotFound
-        ? "credentials_missing"
-        : "provider_unavailable",
-    };
+  } catch {
+    // A missing CLI binary is an unavailable provider, not a missing login.
+    return { error: "provider_unavailable" };
   }
   if (!result.success) return { error: "provider_unavailable" };
   try {

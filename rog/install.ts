@@ -2,7 +2,9 @@
 // Run from the repository or an extracted download:
 //   deno run --allow-env=HOME --allow-read --allow-write rog/install.ts
 // Does not overwrite an existing push.json.
+import { installedDeno } from "./deno-path.ts";
 const home = Deno.env.get("HOME")!;
+const deno = installedDeno();
 const base = new URL("../", import.meta.url);
 const dest = `${home}/.local/share/archea-usage`;
 for (const dir of ["rog", "src"]) {
@@ -45,7 +47,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=${Deno.execPath()} run --no-config --allow-env=HOME,CLAUDE_CONFIG_DIR --allow-read=${claudeDir}/.credentials.json,${config} --allow-net=api.anthropic.com:443,${api} ${dest}/rog/claude-push.ts ${config} ${claudeDir}/.credentials.json
+ExecStart=${deno} run --no-config --allow-env=HOME,CLAUDE_CONFIG_DIR --allow-read=${claudeDir}/.credentials.json,${config} --allow-net=api.anthropic.com:443,${api} ${dest}/rog/claude-push.ts ${config} ${claudeDir}/.credentials.json
 NoNewPrivileges=true
 PrivateTmp=true
 `,

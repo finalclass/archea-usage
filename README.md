@@ -92,6 +92,12 @@ deno run --allow-env=HOME,CLAUDE_CONFIG_DIR --allow-read --allow-write rog/insta
 systemctl --user daemon-reload && systemctl --user enable --now archea-usage-claude.timer
 ```
 
+Both ROG installers write a Deno path that survives upgrades. When Deno comes
+from mise they use its `latest` link (`~/.local/share/mise/installs/deno/latest/bin/deno`)
+instead of the exact version directory, which mise deletes on upgrade; without
+that link they refuse to write the unit. Re-run an installer to move an older
+unit off a versioned Deno path.
+
 Server configuration: `"push": { "tokenHash": "<64 hex>" }`. Without it the
 push route returns 404 and no Claude card is shown. Pushed bodies are limited to
 16 KB, six windows, known error codes and numeric percentages; anything else is
@@ -210,10 +216,12 @@ private credentials/signing key and avoid changing Operators or T3.
 
 ## Antigravity / Gemini
 
-On the machine already signed into Antigravity CLI (`agy` 1.5.14 or newer),
-`agy -p /usage --output-format json` returns the official quota panel as
-`command.data.groups[].buckets[]`. This slash command makes no model turn
-(`num_turns: 0`, zero inference tokens). The ROG collector reads the structured
+On the machine already signed into Antigravity CLI, `agy usage --json`
+returns the official quota panel as `command.data.groups[].buckets[]`. This
+subcommand makes no model turn (`num_turns: 0`, zero inference tokens). The
+collector never uses print mode (`agy -p /usage`): if a CLI release stopped
+recognizing the slash command, print mode would send it to the model as a
+prompt. The ROG collector reads the structured
 `remaining_fraction` and `reset_time` for Gemini groups, including the separate
 Gemini 4 Argon pool. It does not infer quotas from token counts or use Gemini
 API billing. The CLI owns login and refresh; no Google credentials are copied.
@@ -221,11 +229,18 @@ API billing. The CLI owns login and refresh; no Google credentials are copied.
 With the existing private `~/.config/archea-usage/push.json` configured:
 
 ```
-deno run --allow-env=HOME,PATH --allow-read --allow-write rog/install-antigravity.ts /absolute/path/to/agy
+deno run --allow-env=HOME --allow-read --allow-write rog/install-antigravity.ts /usr/bin/agy
 systemctl --user daemon-reload
 systemctl --user enable --now archea-usage-antigravity.timer
 systemctl --user start archea-usage-antigravity.service
 ```
+
+Pass a version-independent CLI path: the packaged `/usr/bin/agy` stays put when
+the CLI updates, while a path inside a versioned install directory breaks with
+the next update. The unit gets a fixed `PATH` (`~/.local/bin`, `/usr/local/bin`,
+`/usr/bin`, `/bin`), not the installing shell's. A missing CLI binary is reported
+as `provider_unavailable` (it is not a missing login), and the last reading
+stays visible as stale.
 
 Only public quota percentages and UTC reset times are sent to
 `POST /v1/push/antigravity` using the existing push secret. Polling is every five
