@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
 import org.json.JSONArray;
-import org.json.JSONObject;
 
 // List rows measure their full content and can scroll within a small home-screen widget.
 public class WidgetCardsService extends RemoteViewsService {
@@ -22,7 +21,7 @@ public class WidgetCardsService extends RemoteViewsService {
         @Override public void onDataSetChanged() {
             try {
                 String snapshot=context.getSharedPreferences("usage",Context.MODE_PRIVATE).getString("snapshot","");
-                meters=new JSONObject(snapshot).getJSONArray("meters");
+                meters=Api.parseSnapshot(snapshot).getJSONArray("meters");
             } catch(Exception ignored) { meters=new JSONArray(); }
         }
         @Override public void onDestroy() { meters=new JSONArray(); }

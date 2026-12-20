@@ -122,7 +122,7 @@ public class UsageWidget extends AppWidgetProvider {
             int statusColor=status.isEmpty()?MUTED:CRITICAL;
             try {
                 if(!snapshot.isEmpty()) {
-                    JSONArray meters=new JSONObject(snapshot).getJSONArray("meters");
+                    JSONArray meters=Api.parseSnapshot(snapshot).getJSONArray("meters");
                     if(status.isEmpty()) {
                         status=Api.summary(meters);
                         int worst=Api.worstLevel(meters);

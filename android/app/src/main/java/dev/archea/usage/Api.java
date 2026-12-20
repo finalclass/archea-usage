@@ -14,6 +14,16 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 final class Api {
+    // Both older servers and previously cached snapshots can contain Grok.
+    static JSONObject parseSnapshot(String json) throws org.json.JSONException {
+        JSONObject data=new JSONObject(json);
+        JSONArray meters=data.getJSONArray("meters");
+        for(int i=meters.length()-1;i>=0;i--) {
+            JSONObject meter=meters.getJSONObject(i);
+            if("grok".equalsIgnoreCase(meter.optString("id",meter.optString("label")))) meters.remove(i);
+        }
+        return data;
+    }
     static JSONObject fetch(Context c) throws Exception {
         JSONObject config = new JSONObject(Secrets.read(c));
         URL url = new URL(config.getString("url") + "/v1/usage");
@@ -27,7 +37,7 @@ final class Api {
             try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] chunk = new byte[4096]; int count;
                 while ((count=in.read(chunk)) != -1) { out.write(chunk,0,count); if(out.size()>262144)throw new Exception("Response too large"); }
-                JSONObject data = new JSONObject(out.toString("UTF-8"));
+                JSONObject data = parseSnapshot(out.toString("UTF-8"));
                 if(data.getInt("version")!=1)throw new Exception("Unsupported API");
                 return data;
             }
@@ -77,7 +87,6 @@ final class Api {
         if("gemini-5h".equals(label)) return "Gemini · 5 h";
         if("gemini-argon-wtu-weekly".equals(label)) return "Argon · tydzień";
         if("weekly".equals(label)) return "Tydzień";
-        if("subscription".equals(label)) return "Abonament";
         if("5h".equals(label)) return "5 h";
         if("fable".equals(label)) return "Fable";
         return label;

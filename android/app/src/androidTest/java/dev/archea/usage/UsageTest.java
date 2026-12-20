@@ -38,6 +38,15 @@ public class UsageTest extends InstrumentationTestCase {
         assertEquals("awaria sieci",Api.errorLabel("provider_unavailable"));
         assertEquals("0.00001815",Api.money(0.00001815));
     }
+    public void testLegacySnapshotExcludesGrokFromStatusAndSettings() throws Exception {
+        JSONObject legacy=new JSONObject(meter("Grok",100)).put("id","grok").put("updatedAt","2026-12-01T10:00:00Z");
+        JSONObject data=Api.parseSnapshot("{\"meters\":["+legacy+","+meter("Codex",30)+"]}");
+        org.json.JSONArray meters=data.getJSONArray("meters");
+        assertEquals(1,meters.length());
+        assertEquals(0,Api.worstLevel(meters));
+        assertEquals("Najwyższe zużycie: 30% · stan "+Api.clock(java.time.Instant.parse("2026-10-02T00:00:00Z")),Api.summary(meters));
+        assertFalse(Api.render(data).contains("Grok"));
+    }
     public void testAntigravityNarrowCard() throws Exception {
         Context context=getInstrumentation().getTargetContext();
         Activity activity=getInstrumentation().startActivitySync(new Intent(context,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -84,7 +93,7 @@ public class UsageTest extends InstrumentationTestCase {
             long idleDeadline=android.os.SystemClock.elapsedRealtime()+3000;
             while(RefreshJob.isRefreshing() && android.os.SystemClock.elapsedRealtime()<idleDeadline)Thread.sleep(20);
             assertFalse("Initial refresh stopped",RefreshJob.isRefreshing());
-            String snapshot="{\"meters\":["+claude()+","+meter("Grok",80)+","+meter("Codex",100)+","+balance()+","+greenpt()+","+secondGreenpt()+","+antigravity()+"]}";
+            String snapshot="{\"meters\":["+claude()+","+antigravity()+","+meter("Codex",80)+","+meter("Grok",110)+","+balance()+","+greenpt()+","+secondGreenpt()+"]}";
             context.getSharedPreferences("usage",Context.MODE_PRIVATE).edit().putString("snapshot",snapshot).remove("error").commit();
             final AppWidgetHostView[] view=new AppWidgetHostView[1];
             getInstrumentation().runOnMainSync(()->{
@@ -100,7 +109,7 @@ public class UsageTest extends InstrumentationTestCase {
             ViewGroup rowOne=showRow(view[0],0);
             getInstrumentation().runOnMainSync(()->{
                 ViewGroup row=rowOne;
-                assertEquals("All seven providers remain accessible",4,((android.widget.ListView)view[0].findViewById(R.id.cards)).getCount());
+                assertEquals("Six cards remain after filtering the old snapshot",3,((android.widget.ListView)view[0].findViewById(R.id.cards)).getCount());
                 assertEquals(2,row.getChildCount());
                 android.view.View claude=row.getChildAt(0);
                 assertEquals("Claude",((TextView)claude.findViewById(R.id.provider_name)).getText().toString());
@@ -125,26 +134,45 @@ public class UsageTest extends InstrumentationTestCase {
                 assertUnclipped(fablePercent);
                 assertEquals("Fresh cards hide their status line",android.view.View.GONE,claude.findViewById(R.id.provider_updated).getVisibility());
                 assertUnclipped(fiveHours);
-                android.view.View grok=row.getChildAt(1);
-                TextView first=grok.findViewById(R.id.provider_value);
-                assertEquals("80%",first.getText().toString());
-                assertEquals(android.graphics.Color.parseColor("#ffd166"),first.getCurrentTextColor());
-                ViewGroup windows=grok.findViewById(R.id.windows);
-                TextView label=windows.getChildAt(0).findViewById(R.id.window_label);
-                assertTrue(label.getText().toString(),label.getText().toString().matches("Tydzień · do \\S+ [0-9]{2}:[0-9]{2}"));
-                assertEquals("Single limits rely on the header",android.view.View.GONE,windows.getChildAt(0).findViewById(R.id.window_percent).getVisibility());
-                assertEquals(android.graphics.Color.parseColor("#ffd166"),barPixel(grok,0.05f));
-                assertEquals(UsageWidget.TRACK,barPixel(grok,0.92f));
-                assertUnclipped(grok.findViewById(R.id.provider_name));
-                assertUnclipped(label);
+                android.view.View ag=row.getChildAt(1);
+                assertEquals("Antigravity · Gemini",((TextView)ag.findViewById(R.id.provider_name)).getText().toString());
+                assertEquals("100%",((TextView)ag.findViewById(R.id.provider_value)).getText().toString());
+                assertEquals(UsageWidget.CRITICAL,((TextView)ag.findViewById(R.id.provider_value)).getCurrentTextColor());
+                assertNoRemainingWording(ag);
+                ViewGroup windows=ag.findViewById(R.id.windows);
+                assertEquals(3,windows.getChildCount());
+                assertEquals("87.5%",((TextView)windows.getChildAt(0).findViewById(R.id.window_percent)).getText().toString());
+                assertEquals("100%",((TextView)windows.getChildAt(1).findViewById(R.id.window_percent)).getText().toString());
+                assertEquals("0%",((TextView)windows.getChildAt(2).findViewById(R.id.window_percent)).getText().toString());
+                assertEquals(UsageWidget.WARNING,((TextView)windows.getChildAt(0).findViewById(R.id.window_percent)).getCurrentTextColor());
+                assertEquals(UsageWidget.CRITICAL,((TextView)windows.getChildAt(1).findViewById(R.id.window_percent)).getCurrentTextColor());
+                assertEquals(UsageWidget.ACCENT,((TextView)windows.getChildAt(2).findViewById(R.id.window_percent)).getCurrentTextColor());
+                // The bar fills to the consumed share: 87.5% used is filled at 80% and empty at 95%.
+                assertEquals(UsageWidget.WARNING,barPixel(ag,0.8f));
+                assertEquals(UsageWidget.TRACK,barPixel(ag,0.95f));
+                assertTrue(((TextView)windows.getChildAt(0).findViewById(R.id.window_label)).getText().toString().startsWith("Gemini · tydzień · do "));
+                assertUnclipped(ag.findViewById(R.id.provider_name));
+                assertUnclipped(ag.findViewById(R.id.provider_value));
+                for(int i=0;i<windows.getChildCount();i++) {
+                    assertUnclipped(windows.getChildAt(i).findViewById(R.id.window_label));
+                    assertUnclipped(windows.getChildAt(i).findViewById(R.id.window_percent));
+                }
             });
             ViewGroup rowTwo=showRow(view[0],1);
             getInstrumentation().runOnMainSync(()->{
                 android.view.View codex=rowTwo.getChildAt(0);
-                TextView value=codex.findViewById(R.id.provider_value);
-                assertEquals("100%",value.getText().toString());
-                assertEquals(android.graphics.Color.parseColor("#ff7078"),value.getCurrentTextColor());
-                assertEquals(android.graphics.Color.parseColor("#ff7078"),barPixel(codex,0.92f));
+                assertEquals("Codex",((TextView)codex.findViewById(R.id.provider_name)).getText().toString());
+                TextView first=codex.findViewById(R.id.provider_value);
+                assertEquals("80%",first.getText().toString());
+                assertEquals(android.graphics.Color.parseColor("#ffd166"),first.getCurrentTextColor());
+                ViewGroup windows=codex.findViewById(R.id.windows);
+                TextView label=windows.getChildAt(0).findViewById(R.id.window_label);
+                assertTrue(label.getText().toString(),label.getText().toString().matches("Tydzień · do \\S+ [0-9]{2}:[0-9]{2}"));
+                assertEquals("Single limits rely on the header",android.view.View.GONE,windows.getChildAt(0).findViewById(R.id.window_percent).getVisibility());
+                assertEquals(android.graphics.Color.parseColor("#ffd166"),barPixel(codex,0.05f));
+                assertEquals(UsageWidget.TRACK,barPixel(codex,0.92f));
+                assertUnclipped(codex.findViewById(R.id.provider_name));
+                assertUnclipped(label);
                 android.view.View router=rowTwo.getChildAt(1);
                 assertEquals(android.view.View.GONE,router.findViewById(R.id.provider_value).getVisibility());
                 assertEquals(android.view.View.GONE,router.findViewById(R.id.windows).getVisibility());
@@ -181,33 +209,6 @@ public class UsageTest extends InstrumentationTestCase {
                 assertTrue(readings.getText().toString().startsWith("Najwyższe zużycie: 100%"));
                 assertEquals(android.graphics.Color.parseColor("#ff7078"),readings.getCurrentTextColor());
             });
-            ViewGroup rowFour=showRow(view[0],3);
-            getInstrumentation().runOnMainSync(()->{
-                assertEquals(1,rowFour.getChildCount());
-                android.view.View ag=rowFour.getChildAt(0);
-                assertEquals("Antigravity · Gemini",((TextView)ag.findViewById(R.id.provider_name)).getText().toString());
-                assertEquals("100%",((TextView)ag.findViewById(R.id.provider_value)).getText().toString());
-                assertEquals(UsageWidget.CRITICAL,((TextView)ag.findViewById(R.id.provider_value)).getCurrentTextColor());
-                assertNoRemainingWording(ag);
-                ViewGroup windows=ag.findViewById(R.id.windows);
-                assertEquals(3,windows.getChildCount());
-                assertEquals("87.5%",((TextView)windows.getChildAt(0).findViewById(R.id.window_percent)).getText().toString());
-                assertEquals("100%",((TextView)windows.getChildAt(1).findViewById(R.id.window_percent)).getText().toString());
-                assertEquals("0%",((TextView)windows.getChildAt(2).findViewById(R.id.window_percent)).getText().toString());
-                assertEquals(UsageWidget.WARNING,((TextView)windows.getChildAt(0).findViewById(R.id.window_percent)).getCurrentTextColor());
-                assertEquals(UsageWidget.CRITICAL,((TextView)windows.getChildAt(1).findViewById(R.id.window_percent)).getCurrentTextColor());
-                assertEquals(UsageWidget.ACCENT,((TextView)windows.getChildAt(2).findViewById(R.id.window_percent)).getCurrentTextColor());
-                // The bar fills to the consumed share: 87.5% used is filled at 80% and empty at 95%.
-                assertEquals(UsageWidget.WARNING,barPixel(ag,0.8f));
-                assertEquals(UsageWidget.TRACK,barPixel(ag,0.95f));
-                assertTrue(((TextView)windows.getChildAt(0).findViewById(R.id.window_label)).getText().toString().startsWith("Gemini · tydzień · do "));
-                assertUnclipped(ag.findViewById(R.id.provider_name));
-                assertUnclipped(ag.findViewById(R.id.provider_value));
-                for(int i=0;i<windows.getChildCount();i++) {
-                    assertUnclipped(windows.getChildAt(i).findViewById(R.id.window_label));
-                    assertUnclipped(windows.getChildAt(i).findViewById(R.id.window_percent));
-                }
-            });
             String agText=Api.render(new JSONObject("{\"meters\":["+antigravity()+"]}"));
             assertTrue(agText,agText.contains("Gemini · tydzień 88% zużyte"));
             assertTrue(agText,agText.contains("Argon · tydzień 0% zużyte"));
@@ -232,7 +233,6 @@ public class UsageTest extends InstrumentationTestCase {
                 assertUnclipped(visibleBalances.getChildAt(0).findViewById(R.id.balance_amount));
                 assertUnclipped(visibleBalances.getChildAt(1).findViewById(R.id.balance_amount));
             });
-            showRow(view[0],3);
             android.graphics.Bitmap screenshot=getInstrumentation().getUiAutomation().takeScreenshot();
             try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(context.getExternalFilesDir(null),"widget.png"))) {
                 screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
@@ -267,7 +267,7 @@ public class UsageTest extends InstrumentationTestCase {
                 int index=position-list.getFirstVisiblePosition();
                 if(index>=0 && index<list.getChildCount()) {
                     ViewGroup row=list.getChildAt(index).findViewById(R.id.card_row);
-                    String expected=position==0?"Claude":position==1?"Codex":position==2?"GreenPT · moje":"Antigravity · Gemini";
+                    String expected=position==0?"Claude":position==1?"Codex":"GreenPT · moje";
                     if(row!=null && row.getChildCount()>0) {
                         TextView label=row.getChildAt(0).findViewById(R.id.provider_name);
                         if(label!=null && expected.equals(label.getText().toString()))found[0]=row;
@@ -354,7 +354,6 @@ public class UsageTest extends InstrumentationTestCase {
         for(int p:new int[]{0,79,80,99,100,101})assertEquals(p>=100?2:p>=80?1:0,Api.level(new JSONObject(meter("Codex",p))));
         assertEquals("10.2%",Api.percentLabel(10.24));
         assertEquals("80%",Api.percentLabel(80));
-        assertEquals("Abonament",Api.windowLabel("subscription"));
         assertEquals("5 h",Api.windowLabel("5h"));
         java.util.TimeZone previous=java.util.TimeZone.getDefault();
         try {
@@ -368,11 +367,11 @@ public class UsageTest extends InstrumentationTestCase {
             assertEquals("przekroczony czas",Api.failureReason(new java.net.SocketTimeoutException()));
             assertEquals("błąd TLS",Api.failureReason(new javax.net.ssl.SSLHandshakeException("x")));
             assertEquals("JSONException",Api.failureReason(new org.json.JSONException("secret body")));
-            org.json.JSONArray meters=new org.json.JSONObject("{\"meters\":[{\"label\":\"Grok\",\"windows\":[{\"label\":\"subscription\",\"usedPercent\":10.24,\"resetsAt\":null}],\"balance\":null,\"updatedAt\":\"2026-10-04T05:04:00Z\",\"stale\":false}]}").getJSONArray("meters");
+            org.json.JSONArray meters=new org.json.JSONObject("{\"meters\":[{\"label\":\"Codex\",\"windows\":[{\"label\":\"weekly\",\"usedPercent\":10.24,\"resetsAt\":null}],\"balance\":null,\"updatedAt\":\"2026-10-04T05:04:00Z\",\"stale\":false}]}").getJSONArray("meters");
             assertEquals("Najwyższe zużycie: 10% · stan 05:04",Api.summary(meters));
             assertEquals(0,Api.worstLevel(new org.json.JSONArray("["+balance()+"]")));
             // Antigravity usedPercent is already consumption (100 - remaining); it is never inverted again.
-            String mixed="["+meter("Claude",86)+","+meter("Codex",30)+","+meter("Grok",18)+","+antigravityUsed(0)+"]";
+            String mixed="["+meter("Claude",86)+","+meter("Codex",30)+","+antigravityUsed(0)+"]";
             assertEquals("Najwyższe zużycie: 86% · stan 09:00",Api.summary(new org.json.JSONArray(mixed)));
             assertEquals(1,Api.worstLevel(new org.json.JSONArray(mixed)));
             assertEquals("Najwyższe zużycie: 0% · stan 09:00",Api.summary(new org.json.JSONArray("["+antigravityUsed(0)+"]")));
